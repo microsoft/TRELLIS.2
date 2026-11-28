@@ -167,8 +167,12 @@ def to_glb(
         scale = (aabb[1] - aabb[0]).max().item()
         resolution = grid_size.max().item()
         
+        # The original mesh is already available in vertices/faces and BVH.
+        # Its native topology buffers must not overlap the new remeshed mesh.
+        del mesh
+        torch.cuda.empty_cache()
         # Perform Dual Contouring remeshing (rebuilds topology)
-        mesh.init(*cumesh.remeshing.remesh_narrow_band_dc(
+        remeshed_vertices, remeshed_faces = cumesh.remeshing.remesh_narrow_band_dc(
             vertices, faces,
             center = center,
             scale = (resolution + 3 * remesh_band) / resolution * scale,
@@ -177,7 +181,11 @@ def to_glb(
             project_back = remesh_project, # Snaps vertices back to original surface
             verbose = verbose,
             bvh = bvh,
-        ))
+        )
+        mesh = cumesh.CuMesh()
+        mesh.init(remeshed_vertices, remeshed_faces)
+        del remeshed_vertices, remeshed_faces
+        torch.cuda.empty_cache()
         if verbose:
             print(f"After remeshing: {mesh.num_vertices} vertices, {mesh.num_faces} faces")
         
