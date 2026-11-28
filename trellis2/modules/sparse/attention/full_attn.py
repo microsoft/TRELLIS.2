@@ -1,4 +1,5 @@
 from typing import *
+import os
 import torch
 from .. import VarLenTensor
 from .. import config
@@ -211,6 +212,30 @@ def sparse_scaled_dot_product_attention(*args, **kwargs):
             max_q_seqlen = max(q_seqlen)
             max_kv_seqlen = max(kv_seqlen)
         out = flash_attn_3.flash_attn_varlen_func(q, k, v, cu_seqlens_q, cu_seqlens_kv, max_q_seqlen, max_kv_seqlen)
+    elif config.ATTN == 'sdpa':
+        # Variable-length attention with PyTorch SDPA (no flash_attn/xformers needed):
+        # one sequence at a time; queries are chunked so the attention matrix stays bounded
+        # even when SDPA falls back to the math kernel (TRELLIS_SDPA_CHUNK_ELEMS).
+        from torch.nn.functional import scaled_dot_product_attention as _sdpa
+        if num_all_args == 1:
+            q, k, v = qkv.unbind(dim=1)
+            kv_seqlen = q_seqlen
+        elif num_all_args == 2:
+            k, v = kv.unbind(dim=1)
+        budget = int(os.environ.get('TRELLIS_SDPA_CHUNK_ELEMS', str(1 << 27)))
+        outs = []
+        qs = ks = 0
+        for lq, lk in zip(q_seqlen, kv_seqlen):
+            ki = k[ks:ks + lk].transpose(0, 1).unsqueeze(0)     # [1, H, Lk, C]
+            vi = v[ks:ks + lk].transpose(0, 1).unsqueeze(0)
+            step = max(1, budget // max(1, ki.shape[1] * lk))
+            for c in range(qs, qs + lq, step):
+                ce = min(c + step, qs + lq)
+                qi = q[c:ce].transpose(0, 1).unsqueeze(0)       # [1, H, Lq, C]
+                outs.append(_sdpa(qi, ki, vi)[0].transpose(0, 1))
+            qs += lq
+            ks += lk
+        out = torch.cat(outs, dim=0)
     else:
         raise ValueError(f"Unknown attention module: {config.ATTN}")
     
