@@ -469,6 +469,14 @@ class Trellis2ImageTo3DPipeline(Pipeline):
         """
         meshes, subs = self.decode_shape_slat(shape_slat, resolution)
         tex_voxels = self.decode_tex_slat(tex_slat, subs)
+        # Decoder subdivision tensors and sparse convolution maps are no longer
+        # needed. Keep latent features/coordinates for return_latent and clear
+        # shared caches before CuMesh allocates mesh topology structures.
+        del subs
+        shape_slat.clear_spatial_cache()
+        tex_slat.clear_spatial_cache()
+        tex_voxels.clear_spatial_cache()
+        torch.cuda.empty_cache()
         out_mesh = []
         for m, v in zip(meshes, tex_voxels):
             m.fill_holes()
@@ -587,6 +595,8 @@ class Trellis2ImageTo3DPipeline(Pipeline):
                 cond_1024, self.models['tex_slat_flow_model_1024'],
                 shape_slat, tex_slat_sampler_params
             )
+        # Sampling conditioning is dead once both latent codes are complete.
+        del cond_512, cond_1024, coords
         torch.cuda.empty_cache()
         out_mesh = self.decode_latent(shape_slat, tex_slat, res)
         if return_latent:
