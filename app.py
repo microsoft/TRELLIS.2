@@ -30,6 +30,36 @@ MODES = [
     {"name": "HDRI courtyard", "icon": "assets/app/hdri_courtyard.png", "render_key": "shaded_courtyard"},
 ]
 STEPS = 8
+
+
+def free_memory():
+    """Release leftover host/GPU memory after a heavy step (memory fix)."""
+    import gc, ctypes
+    gc.collect()
+    try:
+        torch.cuda.synchronize()
+        torch.cuda.empty_cache()
+        torch.cuda.ipc_collect()
+    except Exception:
+        pass
+    gc.collect()
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:
+        pass
+
+
+def release_memory_after(fn):
+    """Decorator: run free_memory() after fn finishes, even if it raises."""
+    import functools
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            free_memory()
+    return wrapper
+
 DEFAULT_MODE = 3
 DEFAULT_STEP = 3
 
@@ -348,6 +378,7 @@ def get_seed(randomize_seed: bool, seed: int) -> int:
     return np.random.randint(0, MAX_SEED) if randomize_seed else seed
 
 
+@release_memory_after
 def image_to_3d(
     image: Image.Image,
     seed: int,
@@ -469,6 +500,7 @@ def image_to_3d(
     return state, full_html
 
 
+@release_memory_after
 def extract_glb(
     state: dict,
     decimation_target: int,
