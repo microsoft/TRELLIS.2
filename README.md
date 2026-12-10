@@ -207,7 +207,7 @@ Training is managed through the `train.py` script, which accepts multiple comman
 * `--ckpt`: Checkpoint step to resume from (defaults to the latest).
 * `--data_dir`: Dataset path or a JSON string specifying dataset locations.
 * `--auto_retry`: Number of automatic retries upon failure.
-* `--tryrun`: Perform a dry run without actual training.
+* `--tryrun`: Initialize the dataset, CUDA models, and trainer without running training or profiling. This is not a CPU-only configuration check: it still requires the training dependencies and dataset, uses GPU memory, and writes setup files to the output directory.
 * `--profile`: Enable training profiling.
 * `--num_nodes`: Number of nodes for distributed training.
 * `--node_rank`: Rank of the current node.
