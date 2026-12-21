@@ -399,9 +399,14 @@ def image_to_3d(
     )
     mesh = outputs[0]
     mesh.simplify(16777216) # nvdiffrast limit
-    images = render_utils.render_snapshot(mesh, resolution=1024, r=2, fov=36, nviews=STEPS, envmap=envmap)
+    # Release the GPU latents before allocating the preview buffers.
     state = pack_state(latents)
+    del latents
     torch.cuda.empty_cache()
+    with torch.no_grad():
+        images = render_utils.render_snapshot(
+            mesh, resolution=1024, r=2, fov=36, nviews=STEPS, envmap=envmap
+        )
     
     # --- HTML Construction ---
     # The Stack of 48 Images
